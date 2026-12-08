@@ -1,29 +1,35 @@
 const express = require("express");
 const app = express();
 const mongoose = require("mongoose");
-const dotenv = require("dotenv").config();
+const cors = require("cors");
+const path = require("path");
+
+// Load variables from .env locally, or from the hosting platform's environment
+require("dotenv").config({ path: path.join(__dirname, ".env"), quiet: true });
+
 const PORT = process.env.PORT || 5000;
-const connectDB = process.env.CONNECT;
-const API = process.env.API;
+const API = process.env.API || "/api/v1";
+
+// Accept the usual variable names and remove stray spaces/commas at the end
+const connectDB = (
+  process.env.CONNECT ||
+  process.env.MONGODB_URI ||
+  process.env.MONGO_URI ||
+  ""
+)
+  .trim()
+  .replace(/[,\s]+$/, "");
+
 const RecipeRoute = require("./routes/RecipeRoute");
 const UserRoute = require("./routes/UserRoute");
 const CategoryRoute = require("./routes/CategoryRoute");
-const cors = require("cors");
-const path = require("path");
-app.use(cors());
-
-//connect to database
-mongoose.connect(connectDB).then(() => {
-  console.log("connected to DB");
-  app.listen(PORT, () => {
-    console.log("app is running on port", PORT);
-  });
-});
 
 //middleware
-//auth
+app.use(cors());
 app.use(express.json());
 // app.use(express.urlencoded({ extended: true }));
+
+//routes
 app.use(`${API}/recipe`, RecipeRoute);
 app.use(`${API}/user`, UserRoute);
 app.use(`${API}/category`, CategoryRoute);
@@ -37,3 +43,28 @@ app.get(`${API}home`, (req, res) => {
 app.get("/hello", (req, res) => {
   res.send("hello");
 });
+
+//connect to database
+async function start() {
+  if (!connectDB) {
+    console.error(
+      "Missing MongoDB connection string.\n" +
+        "Set CONNECT in a .env file (local) or in the environment variables of your hosting panel."
+    );
+    process.exit(1);
+  }
+
+  try {
+    await mongoose.connect(connectDB);
+    console.log("connected to DB");
+  } catch (error) {
+    console.error("Could not connect to MongoDB:", error.message);
+    process.exit(1);
+  }
+
+  app.listen(PORT, () => {
+    console.log("app is running on port", PORT);
+  });
+}
+
+start();
