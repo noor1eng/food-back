@@ -18,7 +18,7 @@ exports.getAllRecipe = async (req, res) => {
   if (req.query.search) {
     filter.title = { $regex: req.query.search, $options: "i" };
   }
-  const Recipes = await Recipe.find(filter);
+  const Recipes = await Recipe.find(filter).populate("category");
   if (!Recipes) {
     return res.status(401).send("cant get recipes");
   }
@@ -26,7 +26,7 @@ exports.getAllRecipe = async (req, res) => {
 };
 
 exports.getRecipe = async (req, res) => {
-  const recipe = await Recipe.findById(req.params.id);
+  const recipe = await Recipe.findById(req.params.id).populate("category");
   if (!recipe) {
     return res.status(401).send("can not get recipe");
   }
