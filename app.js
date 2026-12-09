@@ -49,7 +49,7 @@ async function start() {
   if (!connectDB) {
     console.error(
       "Missing MongoDB connection string.\n" +
-        "Set CONNECT in a .env file (local) or in the environment variables of your hosting panel."
+        "Set CONNECT in a .env file (local) or in the environment variables of your hosting panel.",
     );
     process.exit(1);
   }
@@ -62,7 +62,7 @@ async function start() {
     process.exit(1);
   }
 
-  app.listen(PORT, () => {
+  app.listen(PORT, "0.0.0.0", () => {
     console.log("app is running on port", PORT);
   });
 }
