@@ -7,7 +7,7 @@ const path = require("path");
 // Load variables from .env locally, or from the hosting platform's environment
 require("dotenv").config({ path: path.join(__dirname, ".env"), quiet: true });
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT || 5000);
 const API = process.env.API || "/api/v1";
 
 // Accept the usual variable names and remove stray spaces/commas at the end
@@ -40,7 +40,7 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get(`${API}home`, (req, res) => {
   res.send("hello from app food");
 });
-app.get("/hello", (req, res) => {
+app.get("/", (req, res) => {
   res.send("hello");
 });
 
@@ -63,7 +63,7 @@ async function start() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log("app is running on port", PORT);
+    console.log(`app is running on port ${PORT}`);
   });
 }
 
