@@ -7,7 +7,7 @@ const path = require("path");
 // Load variables from .env locally, or from the hosting platform's environment
 require("dotenv").config({ path: path.join(__dirname, ".env"), quiet: true });
 
-const PORT = Number(process.env.PORT || 5000);
+const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
 const API = process.env.API || "/api/v1";
 
 // Accept the usual variable names and remove stray spaces/commas at the end
@@ -54,6 +54,8 @@ async function start() {
     process.exit(1);
   }
 
+  console.log("Starting with PORT env:", process.env.PORT, "| SERVER_PORT:", process.env.SERVER_PORT);
+
   try {
     await mongoose.connect(connectDB);
     console.log("connected to DB");
@@ -62,8 +64,9 @@ async function start() {
     process.exit(1);
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`app is running on port ${PORT}`);
+  const server = app.listen(PORT, "0.0.0.0", () => {
+    const addr = server.address();
+    console.log(`app is running on ${addr.address}:${addr.port}`);
   });
 }
 
