@@ -22,14 +22,19 @@ exports.register = async (req, res) => {
     return res.status(400).json({ message: "name is required" });
   }
 
-  let user = await User.findOne({ email: email.toLowerCase().trim() });
+  const emailValue = String(email).trim();
+
+  let user = await User.findOne({ email: emailValue }).collation({
+    locale: "en",
+    strength: 2,
+  });
   if (user) {
     return res.status(409).json({ message: "email is already used" });
   }
 
   const newUser = new User({
     name,
-    email: email.toLowerCase().trim(),
+    email: emailValue.toLowerCase(),
     password: await bcrypt.hash(password, 10),
   });
   await newUser.save();
@@ -61,7 +66,10 @@ exports.login = async (req, res) => {
     return res.status(400).json({ message: "email and password are required" });
   }
 
-  const user = await User.findOne({ email: email.toLowerCase().trim() });
+  const user = await User.findOne({ email: String(email).trim() }).collation({
+    locale: "en",
+    strength: 2,
+  });
   if (!user) {
     return res.status(401).json({
       successful: false,
