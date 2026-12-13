@@ -44,6 +44,37 @@ app.get("/", (req, res) => {
   res.send("hello");
 });
 
+//diagnostics: shows db state and (with key) tests write access
+app.get(`${API}/health`, async (req, res) => {
+  const info = {
+    status: "ok",
+    dbState: mongoose.connection.readyState,
+    dbName: mongoose.connection.name,
+    hasSecret: Boolean(process.env.SECRET),
+  };
+
+  if (req.query.key === (process.env.DIAG_KEY || "flavoriz-diag")) {
+    try {
+      const collection = mongoose.connection.db.collection("__diagnostics");
+      const result = await collection.insertOne({ at: new Date() });
+      await collection.deleteOne({ _id: result.insertedId });
+      info.writeTest = "ok";
+    } catch (error) {
+      info.writeTest = `failed: ${error.message}`;
+    }
+  }
+
+  res.json(info);
+});
+
+//error handler (returns the real message instead of a generic 500 page)
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({
+    message: err.message || "Internal server error",
+  });
+});
+
 //connect to database
 async function start() {
   if (!connectDB) {

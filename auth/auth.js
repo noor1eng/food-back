@@ -30,6 +30,8 @@
 //jswonwebtoken for auth most used//
 const jwt = require("jsonwebtoken");
 
+const SECRET = process.env.SECRET || "flavoriz-dev-secret-change-me";
+
 async function verfiyToken(req, res, next) {
   let token = req.headers["authorization"];
 
@@ -38,7 +40,7 @@ async function verfiyToken(req, res, next) {
   }
 
   token = token.split(" ")[1];
-  jwt.verify(token, process.env.SECRET, (err, decoded) => {
+  jwt.verify(token, SECRET, (err, decoded) => {
     if (err) {
       return res.status(401).json({ message: "invalid token" });
     } else {
