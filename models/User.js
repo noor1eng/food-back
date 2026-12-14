@@ -14,11 +14,11 @@ const UserShcema = new mongoose.Schema({
     type: String,
     required: true,
   },
-  // role: {
-  //   type: String,
-  //   enum: ["Admin", "User", "Guest"],
-  //   default: "",
-  // },
+  role: {
+    type: String,
+    enum: ["admin", "user"],
+    default: "user",
+  },
 });
 
 module.exports = mongoose.model("user", UserShcema);

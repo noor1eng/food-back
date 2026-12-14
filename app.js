@@ -23,6 +23,9 @@ const connectDB = (
 const RecipeRoute = require("./routes/RecipeRoute");
 const UserRoute = require("./routes/UserRoute");
 const CategoryRoute = require("./routes/CategoryRoute");
+const User = require("./models/User");
+const Recipe = require("./models/Recipe");
+const Category = require("./models/Category");
 
 //middleware
 app.use(cors());
@@ -75,6 +78,57 @@ app.use((err, req, res, next) => {
   });
 });
 
+//Make sure an admin account exists and legacy content belongs to it
+async function ensureAdmin() {
+  const adminEmail = String(process.env.ADMIN_EMAIL || "")
+    .trim()
+    .toLowerCase();
+  let admin = null;
+
+  if (adminEmail) {
+    admin = await User.findOneAndUpdate(
+      { email: adminEmail },
+      { $set: { role: "admin" } },
+      { new: true },
+    ).collation({ locale: "en", strength: 2 });
+    if (admin) {
+      console.log("admin account:", admin.email);
+    } else {
+      console.log("ADMIN_EMAIL is set but no account exists for:", adminEmail);
+    }
+  }
+
+  if (!admin) {
+    admin = await User.findOne({ role: "admin" }).sort({ _id: 1 });
+  }
+
+  if (!admin) {
+    admin = await User.findOne().sort({ _id: 1 });
+    if (admin) {
+      admin.role = "admin";
+      await admin.save();
+      console.log("No admin found. Promoted oldest account to admin:", admin.email);
+    }
+  }
+
+  if (admin) {
+    const legacy = {
+      $or: [{ owner: { $exists: false } }, { owner: null }],
+    };
+    const recipes = await Recipe.updateMany(legacy, {
+      $set: { owner: admin._id },
+    });
+    const categories = await Category.updateMany(legacy, {
+      $set: { owner: admin._id },
+    });
+    if (recipes.modifiedCount || categories.modifiedCount) {
+      console.log(
+        `Assigned existing content to ${admin.email}: recipes=${recipes.modifiedCount}, categories=${categories.modifiedCount}`,
+      );
+    }
+  }
+}
+
 //connect to database
 async function start() {
   if (!connectDB) {
@@ -90,6 +144,7 @@ async function start() {
   try {
     await mongoose.connect(connectDB);
     console.log("connected to DB");
+    await ensureAdmin();
   } catch (error) {
     console.error("Could not connect to MongoDB:", error.message);
     process.exit(1);

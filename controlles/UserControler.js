@@ -1,14 +1,35 @@
-const express = require("express");
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const SECRET = process.env.SECRET || "flavoriz-dev-secret-change-me";
 
-//get all users
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
+function publicUser(user) {
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role || "user",
+  };
+}
+
+//get all users (admin only)
 exports.getAllUsers = async (req, res) => {
-  const users = await User.find().select("-password");
+  const users = await User.find().select("-password").sort({ _id: 1 });
   res.status(200).json(users);
+};
+
+//current signed-in user
+exports.me = async (req, res) => {
+  const user = await User.findById(req.user.id).select("-password");
+  if (!user) {
+    return res.status(404).json({ message: "user not found" });
+  }
+  res.status(200).json({ user: publicUser(user) });
 };
 
 //regitser
@@ -22,20 +43,24 @@ exports.register = async (req, res) => {
     return res.status(400).json({ message: "name is required" });
   }
 
-  const emailValue = String(email).trim();
+  const emailValue = normalizeEmail(email);
 
-  let user = await User.findOne({ email: emailValue }).collation({
+  const existing = await User.findOne({ email: emailValue }).collation({
     locale: "en",
     strength: 2,
   });
-  if (user) {
+  if (existing) {
     return res.status(409).json({ message: "email is already used" });
   }
 
+  const adminEmail = normalizeEmail(process.env.ADMIN_EMAIL);
+  const role = adminEmail && emailValue === adminEmail ? "admin" : "user";
+
   const newUser = new User({
-    name,
-    email: emailValue.toLowerCase(),
+    name: String(name).trim(),
+    email: emailValue,
     password: await bcrypt.hash(password, 10),
+    role,
   });
   await newUser.save();
 
@@ -43,6 +68,7 @@ exports.register = async (req, res) => {
     {
       id: newUser._id,
       email: newUser.email,
+      role: newUser.role,
     },
     SECRET,
     { expiresIn: "1w" },
@@ -50,11 +76,7 @@ exports.register = async (req, res) => {
 
   res.status(201).json({
     token: token,
-    user: {
-      _id: newUser._id,
-      name: newUser.name,
-      email: newUser.email,
-    },
+    user: publicUser(newUser),
   });
 };
 
@@ -66,7 +88,7 @@ exports.login = async (req, res) => {
     return res.status(400).json({ message: "email and password are required" });
   }
 
-  const user = await User.findOne({ email: String(email).trim() }).collation({
+  const user = await User.findOne({ email: normalizeEmail(email) }).collation({
     locale: "en",
     strength: 2,
   });
@@ -89,6 +111,7 @@ exports.login = async (req, res) => {
     {
       id: user._id,
       email: user.email,
+      role: user.role || "user",
     },
     SECRET,
     { expiresIn: "1w" },
@@ -98,10 +121,27 @@ exports.login = async (req, res) => {
     successful: true,
     message: "logged in",
     token: token,
-    user: {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-    },
+    user: publicUser(user),
   });
+};
+
+//change a user role (admin only)
+exports.updateUserRole = async (req, res) => {
+  const { role } = req.body;
+
+  if (!["admin", "user"].includes(role)) {
+    return res.status(400).json({ message: "role must be admin or user" });
+  }
+
+  const user = await User.findByIdAndUpdate(
+    req.params.id,
+    { role },
+    { new: true },
+  ).select("-password");
+
+  if (!user) {
+    return res.status(404).json({ message: "user not found" });
+  }
+
+  res.status(200).json({ user: publicUser(user) });
 };

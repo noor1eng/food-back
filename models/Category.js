@@ -15,6 +15,10 @@ const CategorySchema = new mongoose.Schema({
   image: {
     type: String,
   },
+  owner: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "user",
+  },
 });
 
 module.exports = mongoose.model("Category", CategorySchema);
