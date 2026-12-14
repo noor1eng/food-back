@@ -131,7 +131,7 @@ exports.editRecipe = async (req, res) => {
     }
 
     const updated = await Recipe.findByIdAndUpdate(req.params.id, updateData, {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     });
 

@@ -78,54 +78,83 @@ app.use((err, req, res, next) => {
   });
 });
 
-//Make sure an admin account exists and legacy content belongs to it
+//Make sure an admin account exists and legacy content belongs to it.
+//Never blocks startup: if anything goes wrong we log it and keep serving.
 async function ensureAdmin() {
-  const adminEmail = String(process.env.ADMIN_EMAIL || "")
-    .trim()
-    .toLowerCase();
-  let admin = null;
-
-  if (adminEmail) {
-    admin = await User.findOneAndUpdate(
-      { email: adminEmail },
-      { $set: { role: "admin" } },
-      { new: true },
-    ).collation({ locale: "en", strength: 2 });
-    if (admin) {
-      console.log("admin account:", admin.email);
-    } else {
-      console.log("ADMIN_EMAIL is set but no account exists for:", adminEmail);
-    }
-  }
-
-  if (!admin) {
-    admin = await User.findOne({ role: "admin" }).sort({ _id: 1 });
-  }
-
-  if (!admin) {
-    admin = await User.findOne().sort({ _id: 1 });
-    if (admin) {
-      admin.role = "admin";
-      await admin.save();
-      console.log("No admin found. Promoted oldest account to admin:", admin.email);
-    }
-  }
-
-  if (admin) {
-    const legacy = {
-      $or: [{ owner: { $exists: false } }, { owner: null }],
+  try {
+    const adminEmail = String(process.env.ADMIN_EMAIL || "")
+      .trim()
+      .toLowerCase();
+    const validAccount = {
+      email: { $exists: true, $ne: "" },
+      password: { $exists: true, $ne: "" },
     };
-    const recipes = await Recipe.updateMany(legacy, {
-      $set: { owner: admin._id },
-    });
-    const categories = await Category.updateMany(legacy, {
-      $set: { owner: admin._id },
-    });
-    if (recipes.modifiedCount || categories.modifiedCount) {
-      console.log(
-        `Assigned existing content to ${admin.email}: recipes=${recipes.modifiedCount}, categories=${categories.modifiedCount}`,
-      );
+    let admin = null;
+
+    if (adminEmail) {
+      const result = await User.updateOne(
+        { email: adminEmail },
+        { $set: { role: "admin" } },
+      ).collation({ locale: "en", strength: 2 });
+
+      if (result.matchedCount) {
+        admin = await User.findOne({ ...validAccount, email: adminEmail })
+          .collation({ locale: "en", strength: 2 })
+          .select("_id email role");
+        if (admin) {
+          console.log("admin account:", admin.email);
+        } else {
+          console.log(
+            "ADMIN_EMAIL account has no password set; skipping it:",
+            adminEmail,
+          );
+        }
+      } else {
+        console.log("ADMIN_EMAIL is set but no account exists for:", adminEmail);
+      }
     }
+
+    if (!admin) {
+      admin = await User.findOne({ role: "admin", ...validAccount })
+        .sort({ _id: 1 })
+        .select("_id email role");
+    }
+
+    if (!admin) {
+      const candidate = await User.findOne(validAccount)
+        .sort({ _id: 1 })
+        .select("_id email role");
+      if (candidate) {
+        await User.updateOne(
+          { _id: candidate._id },
+          { $set: { role: "admin" } },
+        );
+        admin = candidate;
+        console.log(
+          "No admin found. Promoted oldest account to admin:",
+          candidate.email,
+        );
+      }
+    }
+
+    if (admin) {
+      const legacy = {
+        $or: [{ owner: { $exists: false } }, { owner: null }],
+      };
+      const recipes = await Recipe.updateMany(legacy, {
+        $set: { owner: admin._id },
+      });
+      const categories = await Category.updateMany(legacy, {
+        $set: { owner: admin._id },
+      });
+      if (recipes.modifiedCount || categories.modifiedCount) {
+        console.log(
+          `Assigned existing content to ${admin.email}: recipes=${recipes.modifiedCount}, categories=${categories.modifiedCount}`,
+        );
+      }
+    }
+  } catch (error) {
+    console.error("Admin setup skipped:", error.message);
   }
 }
 
@@ -144,11 +173,12 @@ async function start() {
   try {
     await mongoose.connect(connectDB);
     console.log("connected to DB");
-    await ensureAdmin();
   } catch (error) {
     console.error("Could not connect to MongoDB:", error.message);
     process.exit(1);
   }
+
+  await ensureAdmin();
 
   const server = app.listen(PORT, "0.0.0.0", () => {
     const addr = server.address();

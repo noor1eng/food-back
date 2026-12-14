@@ -133,15 +133,16 @@ exports.updateUserRole = async (req, res) => {
     return res.status(400).json({ message: "role must be admin or user" });
   }
 
-  const user = await User.findByIdAndUpdate(
-    req.params.id,
-    { role },
-    { new: true },
-  ).select("-password");
+  const result = await User.updateOne(
+    { _id: req.params.id },
+    { $set: { role } },
+  );
 
-  if (!user) {
+  if (!result.matchedCount) {
     return res.status(404).json({ message: "user not found" });
   }
+
+  const user = await User.findById(req.params.id).select("-password");
 
   res.status(200).json({ user: publicUser(user) });
 };

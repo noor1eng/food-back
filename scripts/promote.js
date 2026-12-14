@@ -38,16 +38,12 @@ async function main() {
   }
 
   await mongoose.connect(MONGO_URI);
-  const user = await User.findOneAndUpdate(
-    { email },
-    { $set: { role } },
-    { new: true },
-  ).select("-password");
+  const result = await User.updateOne({ email }, { $set: { role } });
 
-  if (!user) {
+  if (!result.matchedCount) {
     console.error(`No account found for ${email}`);
   } else {
-    console.log(`${user.email} is now ${user.role}`);
+    console.log(`${email} is now ${role}`);
   }
 
   await mongoose.disconnect();

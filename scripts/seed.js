@@ -226,7 +226,7 @@ async function run() {
   for (const c of CATEGORIES) {
     const doc = await Category.findOneAndUpdate({ name: c.name }, c, {
       upsert: true,
-      new: true,
+      returnDocument: "after",
       setDefaultsOnInsert: true,
     });
     byName[c.name] = doc._id;
